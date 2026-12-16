@@ -99,11 +99,15 @@ Route::set('fast saving bio', 'user/updateBio')->defaults([
 
 /**
  * Admin section
+ *
+ * Disabled: the admin tabs (pages/news/users/parser) call methods that were
+ * never implemented (Controller_Admin::pages()/users()/parser()), so every
+ * tab returned a 500. Re-enable once the admin section is implemented.
  */
-Route::set('ADMIN_PAGE', 'admin(/<page>(/<id>))')->defaults([
-    'controller' => 'admin',
-    'action' => 'index'
-]);
+// Route::set('ADMIN_PAGE', 'admin(/<page>(/<id>))')->defaults([
+//     'controller' => 'admin',
+//     'action' => 'index'
+// ]);
 
 /**
  * Ajax routes
