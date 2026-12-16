@@ -1,5 +1,11 @@
 <?php defined('SYSPATH') or die('No Direct Script Access');
 
+/**
+ * Model_Comment - Backward-compatible facade over Domain_Comment + Service_CommentService.
+ *
+ * This class preserves the old API for controllers and views while delegating
+ * to the new clean architecture underneath.
+ */
 class Model_Comment extends Model_preDispatch
 {
     public $id = 0;
@@ -14,13 +20,44 @@ class Model_Comment extends Model_preDispatch
 
     const USER_COMMENTS_LIMIT_PER_PAGE = 7; # Must be > 1
 
+    private ?Domain_Comment $domainComment = null;
+    private Service_CommentService $commentService;
+
     public function __construct($id = 0)
     {
+        $this->commentService = new Service_CommentService();
+
         if ($id) {
-            return self::get($id);
+            $this->loadFromDomain($id);
+        }
+    }
+
+    /**
+     * Load comment from domain layer and populate facade properties.
+     */
+    private function loadFromDomain(int $id): void
+    {
+        $domainComment = $this->commentService->getComment($id);
+        if ($domainComment === null) {
+            return;
         }
 
-        return false;
+        $this->domainComment = $domainComment;
+        $this->id = $domainComment->id;
+        $this->text = $domainComment->content;
+        $this->page_id = $domainComment->page_id;
+        $this->parent_id = $domainComment->parent_id ?? 0;
+        $this->dt_create = $domainComment->created_at;
+
+        // Load author
+        if ($domainComment->author !== null) {
+            $this->author = new Model_User($domainComment->author->id);
+        }
+
+        // Load parent comment
+        if ($domainComment->parent_comment !== null) {
+            $this->parent_comment = new Model_Comment($domainComment->parent_comment->id);
+        }
     }
 
     /**
@@ -70,11 +107,11 @@ class Model_Comment extends Model_preDispatch
     public function insert()
     {
         $idAndRowAffected = Dao_Comments::insert()
-            ->set('user_id', $this->author['id'])
+            ->set('user_id', $this->author->id)
             ->set('text', $this->text)
             ->set('page_id', $this->page_id)
             ->set('root_id', $this->root_id)
-            ->set('parent_id', $this->parent_comment['id'])
+            ->set('parent_id', $this->parent_comment ? $this->parent_comment->id : 0)
             ->clearcache('comments_page:' . $this->page_id, ['comments:by:page:' . $this->page_id])
             ->execute();
 

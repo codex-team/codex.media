@@ -1,7 +1,10 @@
 <?php defined('SYSPATH') or die('No Direct Script Access');
 
 /**
- * Stats module stores page views in Redis.
+ * Model_Stats - Backward-compatible facade over Service_StatsService.
+ *
+ * This class preserves the old API for controllers and views while delegating
+ * to the new clean architecture underneath.
  */
 class Model_Stats extends Model
 {
@@ -42,6 +45,8 @@ class Model_Stats extends Model
      */
     private $redisPrefix;
 
+    private Service_StatsService $statsService;
+
     /**
      * Stats for items
      *
@@ -50,7 +55,8 @@ class Model_Stats extends Model
      */
     public function __construct($type, $id)
     {
-        $this->redis = Controller_Base_preDispatch::_redis();
+        $this->statsService = new Service_StatsService();
+        $this->redis = Infrastructure_Redis::instance();
 
         if (!$this->redis) {
             return;

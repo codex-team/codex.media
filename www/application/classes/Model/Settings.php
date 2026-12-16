@@ -1,5 +1,11 @@
 <?php defined('SYSPATH') or die('No direct script access.');
 
+/**
+ * Model_Settings - Backward-compatible facade over Domain_Settings + Service_SettingsService.
+ *
+ * This class preserves the old API for controllers and views while delegating
+ * to the new clean architecture underneath.
+ */
 class Model_Settings extends Model_preDispatch
 {
     /**
@@ -16,30 +22,17 @@ class Model_Settings extends Model_preDispatch
     const BRANDING_KEY = 'branding';
     const LOGO_KEY = 'logo';
 
+    private Service_SettingsService $settingsService;
+
     public function __construct()
     {
+        $this->settingsService = new Service_SettingsService();
     }
 
     public static function getAll()
     {
-        $parameterRow = Dao_Settings::select()
-            ->cached(Date::MINUTE * 5, 'settings')
-            ->execute();
-
-        $siteSettings = [];
-
-        foreach ($parameterRow as $item => $info) {
-            $key = Arr::get($info, 'name');
-            $value = Arr::get($info, 'value');
-
-            if (!$key && !$value) {
-                continue;
-            }
-
-            $siteSettings[$key] = $value;
-        }
-
-        return $siteSettings;
+        $service = new Service_SettingsService();
+        return $service->getAll();
     }
 
     /**

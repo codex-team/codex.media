@@ -2,6 +2,12 @@
 
 use EditorJS\EditorJS;
 
+/**
+ * Model_Page - Backward-compatible facade over Domain_Page + Service_PageService.
+ *
+ * This class preserves the old API for controllers and views while delegating
+ * to the new clean architecture underneath.
+ */
 class Model_Page extends Model
 {
     public $id = 0;
@@ -87,17 +93,73 @@ class Model_Page extends Model
     const ELASTIC_SEARCH_FIELD = 'text';
 
     private $modelCacheKey;
+    private ?Domain_Page $domainPage = null;
+    private Service_PageService $pageService;
 
     public function __construct($id = 0)
     {
+        $this->pageService = new Service_PageService();
+
         if (!$id) {
             return;
         }
 
         $this->modelCacheKey = Arr::get($_SERVER, 'DOMAIN', 'codex.media') . ':model:page:' . $id;
 
-        self::get($id);
+        $this->loadFromDomain($id);
+    }
 
+    /**
+     * Load page from domain layer and populate facade properties.
+     */
+    private function loadFromDomain(int $id): void
+    {
+        $domainPage = $this->pageService->getPage($id);
+        if ($domainPage === null) {
+            return;
+        }
+
+        $this->domainPage = $domainPage;
+        $this->id = $domainPage->id;
+        $this->status = $domainPage->status;
+        $this->title = $domainPage->title;
+        $this->content = $domainPage->content;
+        $this->cover = $domainPage->cover;
+        $this->type = $domainPage->type;
+        $this->id_parent = $domainPage->parent_id ?? 0;
+        $this->isPinned = $domainPage->is_pinned;
+
+        // Load author
+        if ($domainPage->author !== null) {
+            $this->author = new Model_User($domainPage->author->id);
+        }
+
+        // Load parent
+        if ($domainPage->parent !== null) {
+            $this->parent = new Model_Page($domainPage->parent->id);
+        }
+
+        // Load owner
+        if ($domainPage->owner !== null) {
+            $this->owner = [
+                'name' => $domainPage->owner->name,
+                'photo' => $domainPage->owner->photo,
+                'url' => '/user/' . $domainPage->owner->id,
+            ];
+        }
+
+        // Compute derived properties
+        $this->uri = $this->getPageUri();
+        $this->url = '/p/' . $this->id . ($this->uri ? '/' . $this->uri : '');
+        $this->isPageOnMain = $this->isPageOnMain();
+        $this->commentsCount = $this->getCommentsCount();
+        $this->getPageOptions();
+
+        // Stats
+        $this->stats = new Model_Stats(Model_Stats::PAGE_VIEWS, $this->id);
+        $this->views = $this->stats->get();
+
+        // Content validation and blocks
         if ($this->id) {
             $this->content = $this->validateContent();
             $this->blocks = $this->getBlocks();
@@ -169,7 +231,6 @@ class Model_Page extends Model
     {
         $page = Dao_Pages::update()
                          ->where('id', '=', $this->id)
-                         ->set('id', $this->id)
                          ->set('status', $this->status)
                          ->set('id_parent', $this->id_parent)
                          ->set('title', $this->title)

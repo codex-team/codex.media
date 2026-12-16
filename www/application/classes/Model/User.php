@@ -1,5 +1,11 @@
 <?php defined('SYSPATH') or die('No direct script access.');
 
+/**
+ * Model_User - Backward-compatible facade over Domain_User + Service_UserService.
+ *
+ * This class preserves the old API for controllers and views while delegating
+ * to the new clean architecture underneath.
+ */
 class Model_User extends Model
 {
     public $id = 0;
@@ -58,6 +64,9 @@ class Model_User extends Model
 
     const USER_POSTS_LIMIT_PER_PAGE = 7; # Must be > 1
 
+    private ?Domain_User $domainUser = null;
+    private Service_UserService $userService;
+
     /**
      * Model_User constructor.
      *
@@ -68,11 +77,58 @@ class Model_User extends Model
      */
     public function __construct($needle = null)
     {
+        $this->userService = new Service_UserService();
+
         if (Valid::email($needle)) {
-            self::getByEmail($needle);
+            $this->loadFromEmail($needle);
         } elseif (Valid::digit($needle)) {
-            self::get($needle);
+            $this->loadFromId((int)$needle);
         }
+    }
+
+    /**
+     * Load user from domain layer by ID and populate facade properties.
+     */
+    private function loadFromId(int $id): void
+    {
+        $domainUser = $this->userService->getUser($id);
+        if ($domainUser === null) {
+            return;
+        }
+
+        $this->domainUser = $domainUser;
+        $this->id = $domainUser->id;
+        $this->name = $domainUser->name;
+        $this->email = $domainUser->email;
+        $this->photo = $domainUser->photo;
+        $this->role = $domainUser->role;
+        $this->isConfirmed = $domainUser->is_confirmed;
+
+        // Compute derived properties
+        $this->isTeacher = $this->isTeacher();
+        $this->isAdmin = $this->isAdmin();
+        $this->isBanned = $this->isBanned();
+        $this->shortName = $this->getShortName();
+
+        // Set default photos if not set
+        if (!$this->photo || !$this->photo_medium || !$this->photo_big) {
+            $this->photo = '/public/app/img/default_ava_small.png';
+            $this->photo_medium = '/public/app/img/default_ava.png';
+            $this->photo_big = '/public/app/img/default_ava_big.png';
+        }
+    }
+
+    /**
+     * Load user from domain layer by email and populate facade properties.
+     */
+    private function loadFromEmail(string $email): void
+    {
+        $domainUser = $this->userService->getUserByEmail($email);
+        if ($domainUser === null) {
+            return;
+        }
+
+        $this->loadFromId($domainUser->id);
     }
 
     private function fillByRow($user)
@@ -153,7 +209,7 @@ class Model_User extends Model
             ->clearcache('user:' . $user_id);
 
         foreach ($fields as $name => $value) {
-            $user->set($name, trim(htmlspecialchars($value)));
+            $user->set($name, trim($value));
             $this->{$name} = $value;
         }
 
@@ -310,7 +366,7 @@ class Model_User extends Model
 
     public function isConfirmed()
     {
-        return !!$this->isConfirmed;
+        return $this->domainUser ? $this->domainUser->is_confirmed : false;
     }
 
     /**

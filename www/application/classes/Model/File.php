@@ -1,5 +1,11 @@
 <?php defined('SYSPATH') or die('No direct script access.');
 
+/**
+ * Model_File - Backward-compatible facade over Domain_File + Service_FileService.
+ *
+ * This class preserves the old API for controllers and views while delegating
+ * to the new clean architecture underneath.
+ */
 class Model_File extends Model
 {
     public $id = 0;
@@ -49,13 +55,44 @@ class Model_File extends Model
         self::SITE_LOGO
     ];
 
+    private ?Domain_File $domainFile = null;
+    private Service_FileService $fileService;
+
     public function __construct($id = null, $file_hash_hex = null, $row = [])
     {
+        $this->fileService = new Service_FileService();
+
         if (!$id && !$file_hash_hex && !$row) {
             return;
         }
 
-        return self::get($id, $file_hash_hex, $row);
+        $this->loadFromFile($id, $file_hash_hex, $row);
+    }
+
+    /**
+     * Load file from domain layer and populate facade properties.
+     */
+    private function loadFromFile($id, $file_hash_hex, $row): void
+    {
+        if ($id) {
+            $domainFile = $this->fileService->getFile((int)$id);
+        } elseif ($file_hash_hex) {
+            $domainFile = $this->fileService->getFileByHash($file_hash_hex);
+        } else {
+            return;
+        }
+
+        if ($domainFile === null) {
+            return;
+        }
+
+        $this->domainFile = $domainFile;
+        $this->id = $domainFile->id;
+        $this->title = $domainFile->original_name;
+        $this->mime = $domainFile->mime_type;
+        $this->size = $domainFile->size;
+        $this->author = $domainFile->user_id ?? 0;
+        $this->file_hash_hex = $domainFile->hash_hex;
     }
 
     /**
