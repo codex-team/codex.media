@@ -98,7 +98,7 @@ class UrlTest extends PHPUnit\Framework\TestCase
     {
         return [
             'http 8080' => ['http://127.0.0.1:8080/'],
-            'http 9200 (elasticsearch)' => ['http://127.0.0.1:9200/'],
+            'http 9200' => ['http://127.0.0.1:9200/'],
             'http 3306 (mysql)' => ['http://127.0.0.1:3306/'],
             'https 22 (ssh)' => ['https://8.8.8.8:22/'],
         ];

@@ -83,15 +83,6 @@ class Model_Page extends Model
     const COMMUNITY = 4;
     const EVENT = 5;
 
-    /**
-     * Type used for Page in elastic db
-     */
-    const ELASTIC_TYPE = 'page';
-    /**
-     * Field in elastic db used to store searchable page content: paragraphs, headings and lists
-     */
-    const ELASTIC_SEARCH_FIELD = 'text';
-
     private $modelCacheKey;
     private ?Domain_Page $domainPage = null;
     private Service_PageService $pageService;
@@ -701,40 +692,5 @@ class Model_Page extends Model
         $this->options = $data;
 
         return $this;
-    }
-
-    /**
-     * This transforms page content to store in Elastic db
-     * Take paragraphs, headers and lists and glue them in search string, 'text'
-     *
-     * @throws Exception - error thrown by EditorJS vendor module
-     *
-     * @return array ['title', 'text'] - page in Elastic db format
-     */
-    public function toElasticFormat()
-    {
-        $text = [];
-        /** Use $this->getBlocks() to rebuild 'blocks' from fresh 'content' */
-        foreach ($this->getBlocks() as $content_block) {
-            switch ($content_block['type']) {
-                case 'list':
-                    array_push(
-                        $text,
-                        implode("\n", $content_block['data']['items'])
-                    );
-                    break;
-                case 'paragraph':
-                case 'header':
-                    array_push($text, $content_block['data']['text']);
-                    break;
-                default:
-                    break;
-            }
-        }
-
-        return [
-            'title' => $this->title,
-            'text' => empty($text) ? "" : implode("\n", $text)
-        ];
     }
 }

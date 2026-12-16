@@ -27,9 +27,6 @@ class Domain_Page
     public const STATUS_HIDDEN = 1;
     public const STATUS_REMOVED = 2;
 
-    public const ELASTIC_TYPE = 'page';
-    public const ELASTIC_SEARCH_FIELD = 'text';
-
     public ?int $id = null;
     public string $title = '';
     public string $content = '';
