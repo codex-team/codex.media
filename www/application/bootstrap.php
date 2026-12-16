@@ -87,7 +87,22 @@ if (isset($_SERVER['KOHANA_ENV'])) {
  */
 if (isset($_SERVER['HAWK_TOKEN'])) {
     \Hawk\Catcher::init([
-        'integrationToken' => $_SERVER['HAWK_TOKEN']
+        'integrationToken' => $_SERVER['HAWK_TOKEN'],
+        /**
+         * Drop noisy events with empty or ignored titles.
+         * Mirrors the frontend filter in views/main.php (beforeSend).
+         * Returning null from beforeSend prevents the event from being sent.
+         */
+        'beforeSend' => function (\Hawk\EventPayload $eventPayload) {
+            $title = trim($eventPayload->getTitle());
+            $titleIgnorePatterns = ['Unknown', 'Script error.', 'VK is not defined'];
+
+            if ($title === '' || in_array($title, $titleIgnorePatterns, true)) {
+                return null;
+            }
+
+            return $eventPayload;
+        }
     ]);
 }
 
