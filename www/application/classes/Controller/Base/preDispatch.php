@@ -2,6 +2,12 @@
 
 class Controller_Base_preDispatch extends Controller_Template
 {
+    /** Spam poison string (artifact) removed from user input */
+    const XSS_POISON = 'سمَـَّوُوُحخ ̷̴̐خ ̷̴̐خ ̷̴̐خ امارتيخ ̷̴̐خ';
+
+    /** Maximum recursion depth for nested arrays in XSSfilter */
+    const XSS_MAX_DEPTH = 10;
+
     /** Wrapper template name */
     public $template = 'main';
 
@@ -134,15 +140,13 @@ class Controller_Base_preDispatch extends Controller_Template
 
         foreach ($_POST as $key => $value) {
             if (is_array($value)) {
-                foreach ($value as $sub_key => $sub_value) {
-                    $sub_value = stripos($sub_value, 'سمَـَّوُوُحخ ̷̴̐خ ̷̴̐خ ̷̴̐خ امارتيخ ̷̴̐خ') !== false ? '' : $sub_value ;
-                    $_POST[$key][$sub_key] = Security::xss_clean(HTML::chars($sub_value));
-                }
+                $_POST[$key] = self::xssFilterArray($value);
 
                 continue;
             }
 
-            $value = stripos($value, 'سمَـَّوُوُحخ ̷̴̐خ ̷̴̐خ ̷̴̐خ امارتيخ ̷̴̐خ') !== false ? '' : $value;
+            $value = (string) $value;
+            $value = stripos($value, self::XSS_POISON) !== false ? '' : $value;
 
             /**
              * $exceptions — allow html tags (does not fire HTML Purifier)
@@ -156,10 +160,49 @@ class Controller_Base_preDispatch extends Controller_Template
         }
 
         foreach ($_GET  as $key => $value) {
-            $value = stripos($value, 'سمَـَّوُوُحخ ̷̴̐خ ̷̴̐خ ̷̴̐خ امارتيخ ̷̴̐خ') !== false ? '' : $value;
+            if (is_array($value)) {
+                $_GET[$key] = self::xssFilterArray($value);
+
+                continue;
+            }
+
+            $value = (string) $value;
+            $value = stripos($value, self::XSS_POISON) !== false ? '' : $value;
 
             $_GET[$key] = Security::xss_clean(HTML::chars($value));
         }
+    }
+
+    /**
+     * Recursively sanitizes a nested array of any depth.
+     *
+     * Non-string scalars (int, float, bool, null) are cast to string and
+     * sanitized; depth is limited to protect against deeply nested payloads.
+     *
+     * @param  array $data
+     * @param  int   $depth
+     * @return array
+     */
+    private static function xssFilterArray(array $data, $depth = 0)
+    {
+        if ($depth >= self::XSS_MAX_DEPTH) {
+            return [];
+        }
+
+        foreach ($data as $key => $value) {
+            if (is_array($value)) {
+                $data[$key] = self::xssFilterArray($value, $depth + 1);
+
+                continue;
+            }
+
+            $value = (string) $value;
+            $value = stripos($value, self::XSS_POISON) !== false ? '' : $value;
+
+            $data[$key] = Security::xss_clean(HTML::chars($value));
+        }
+
+        return $data;
     }
 
     public static function _redis()
