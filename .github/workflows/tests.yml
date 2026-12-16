@@ -1,0 +1,135 @@
+name: Tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  unit:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          coverage: none
+          extensions: mysqli, mbstring, json, intl
+
+      - name: Download PHPUnit
+        run: |
+          curl -sSL -o bin/phpunit.phar https://phar.phpunit.de/phpunit-11.phar
+          php bin/phpunit.phar --version
+
+      - name: Run unit suite
+        working-directory: www
+        run: php ../bin/phpunit.phar -c tests/phpunit.xml --testsuite unit
+
+  integration:
+    name: Integration tests (DAO)
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:5.7
+        env:
+          MYSQL_ROOT_PASSWORD: secret
+          MYSQL_DATABASE: codexmedia_test
+        ports:
+          - 3307:3306
+        options: >-
+          --health-cmd="mysqladmin ping -uroot -psecret"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          coverage: none
+          extensions: mysqli, mbstring, json, intl
+
+      - name: Download PHPUnit
+        run: |
+          curl -sSL -o bin/phpunit.phar https://phar.phpunit.de/phpunit-11.phar
+          php bin/phpunit.phar --version
+
+      - name: Load schema
+        run: |
+          mysql -h 127.0.0.1 -P 3307 -uroot -psecret codexmedia_test < 'www/migrations/!_codex-media.sql'
+
+      - name: Run integration suite
+        working-directory: www
+        env:
+          TEST_DB_HOST: 127.0.0.1
+          TEST_DB_PORT: '3307'
+          TEST_DB_USER: root
+          TEST_DB_PASSWORD: secret
+          TEST_DB_NAME: codexmedia_test
+        run: php ../bin/phpunit.phar -c tests/phpunit.xml --testsuite integration
+
+  e2e:
+    name: E2E tests (HTTP)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          coverage: none
+          extensions: mysqli, mbstring, json, intl
+
+      - name: Download PHPUnit
+        run: |
+          curl -sSL -o bin/phpunit.phar https://phar.phpunit.de/phpunit-11.phar
+          php bin/phpunit.phar --version
+
+      - name: Start stack
+        run: |
+          # Docker env: fixed root password matching the app config below.
+          printf 'APP_PORT=8880\nMYSQL_PASSWORD=secret\n' > .env
+          # App env + configs (same as bin/init.sh, minus the heavy build steps).
+          cp www/sample.env www/.env
+          mkdir -p www/application/logs www/application/cache
+          chmod 777 www/application/logs www/application/cache
+          cp www/application/config/database.sample.php www/application/config/database.php
+          cp www/application/config/communities.sample.php www/application/config/communities.php
+          cp www/application/config/email.sample.php www/application/config/email.php
+          cp www/application/config/social.sample.php www/application/config/social.php
+          docker compose up -d --build
+          # Wait for mysql, then create the app database and load the schema.
+          for i in $(seq 1 60); do
+            if docker compose exec -T mysql mysqladmin ping -uroot -psecret --silent >/dev/null 2>&1; then
+              break
+            fi
+            sleep 5
+          done
+          docker compose exec -T mysql mysql -uroot -psecret -e "CREATE DATABASE IF NOT EXISTS codexmedia;"
+          docker compose exec -T mysql mysql -uroot -psecret codexmedia < 'www/migrations/!_codex-media.sql'
+          # Wait for the app to answer on the mapped port.
+          for i in $(seq 1 60); do
+            if curl -fsS -o /dev/null "http://127.0.0.1:8880/" 2>/dev/null; then
+              echo "App is up"; exit 0
+            fi
+            sleep 5
+          done
+          echo "App did not start in time"
+          docker compose logs
+          exit 1
+
+      - name: Run e2e suite
+        working-directory: www
+        env:
+          E2E_BASE_URL: http://127.0.0.1:8880
+        run: php ../bin/phpunit.phar -c tests/phpunit.xml --testsuite e2e
+
+      - name: Dump logs on failure
+        if: failure()
+        run: docker compose logs --tail=200

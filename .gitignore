@@ -3,3 +3,6 @@
 .php_cs.cache
 .env
 agent-data/
+bin/phpunit.phar
+www/migrations/bin/
+www/tests/.phpunit.cache/
