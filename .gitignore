@@ -2,3 +2,4 @@
 .DS_Store
 .php_cs.cache
 .env
+agent-data/

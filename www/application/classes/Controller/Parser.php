@@ -51,20 +51,18 @@ class Controller_Parser extends Controller_Base_preDispatch
      */
     public function getPageHtmlByUrl($url)
     {
-        $ch = curl_init();
+        try {
+            $result = Security_Url::fetch($url);
+        } catch (Kohana_Exception $e) {
+            Log::instance()->add(Log::WARNING, 'getPageHtmlByUrl blocked: :message | url=:url', [
+                ':message' => $e->getMessage(),
+                ':url' => $url,
+            ]);
 
-        curl_setopt($ch, CURLOPT_USERAGENT, "Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:31.0) Gecko/20100101 Firefox/31.0 ");
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_ENCODING, 'UTF-8');
-        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
-        curl_setopt($ch, CURLOPT_TIMEOUT, 60);
-        curl_setopt($ch, CURLOPT_URL, $url);
+            return '';
+        }
 
-        $result = curl_exec($ch);
-
-        curl_close($ch);
-
-        return $result;
+        return $result['body'];
     }
 
     /**
@@ -223,18 +221,25 @@ class Controller_Parser extends Controller_Base_preDispatch
 
         /**
          * Make external request
-         * Use Kohana Native Request Factory
+         * SSRF-safe fetch: scheme/port allowlist, public-IP check,
+         * DNS pinning and manual redirect re-validation
          */
-        $request = Request::factory($URL, [
-            'follow' => true
-        ])
-            ->execute();
+        try {
+            $result = Security_Url::fetch($URL);
+        } catch (Kohana_Exception $e) {
+            Log::instance()->add(Log::WARNING, 'fetchURL blocked: :message | url=:url', [
+                ':message' => $e->getMessage(),
+                ':url' => $URL,
+            ]);
+            $response['message'] = 'Ошибка при обработке ссылки';
+            goto finish;
+        }
 
-        if ($request->status() != '200') {
+        if ($result['status'] != 200) {
             $response['message'] = 'Ошибка при обработке ссылки';
             goto finish;
         } else {
-            $htmlContent = $request->body();
+            $htmlContent = $result['body'];
             $response = [
                 'meta' => array_merge(
                     $this->getLinkInfo($URL),
