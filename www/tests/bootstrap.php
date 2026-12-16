@@ -83,6 +83,32 @@ if (!extension_loaded('memcache')) {
             $cache[$group]['cache_dir'] = APPPATH . 'cache';
         }
     }
+
+    // The DAO layer calls Cache_Memcacheimp::delete_tag() via clearcache().
+    // The real Cache_Memcacheimp requires the memcache extension, so register
+    // a no-op shim under that name for tests (before Kohana's autoloader can
+    // load the real class from modules/cache).
+    class Cache_Memcacheimp
+    {
+        public function delete($key)
+        {
+            return true;
+        }
+
+        public function delete_tag($tag)
+        {
+            return true;
+        }
+    }
+
+    // Cache::instance('memcacheimp') builds 'Cache_Memcacheimp' from the
+    // group driver config; point the group at the shim so the autoloader
+    // never loads the real (memcache-extension-dependent) class.
+    $cache = Kohana::$config->load('cache');
+    if ($cache->offsetExists('memcacheimp')) {
+        $cache['memcacheimp']['driver'] = 'memcacheimp';
+    }
+    Cache::$instances['memcacheimp'] = new Cache_Memcacheimp();
 }
 
 $testDbHost = getenv('TEST_DB_HOST');

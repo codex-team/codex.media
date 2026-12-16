@@ -18,6 +18,9 @@ class Model_Comment extends Model_preDispatch
     public $dt_create = null;
     public $is_removed = 0;
 
+    /** @var Model_Page|null Page this comment belongs to */
+    public $page = null;
+
     const USER_COMMENTS_LIMIT_PER_PAGE = 7; # Must be > 1
 
     private ?Domain_Comment $domainComment = null;
@@ -44,10 +47,12 @@ class Model_Comment extends Model_preDispatch
 
         $this->domainComment = $domainComment;
         $this->id = $domainComment->id;
-        $this->text = $domainComment->content;
+        $this->text = $domainComment->text;
         $this->page_id = $domainComment->page_id;
-        $this->parent_id = $domainComment->parent_id ?? 0;
-        $this->dt_create = $domainComment->created_at;
+        $this->root_id = $domainComment->root_id;
+        $this->parent_id = $domainComment->parent_id;
+        $this->dt_create = $domainComment->dt_create;
+        $this->is_removed = $domainComment->is_removed ? 1 : 0;
 
         // Load author
         if ($domainComment->author !== null) {

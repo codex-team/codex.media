@@ -88,11 +88,20 @@ class Model_File extends Model
 
         $this->domainFile = $domainFile;
         $this->id = $domainFile->id;
-        $this->title = $domainFile->original_name;
-        $this->mime = $domainFile->mime_type;
+        $this->filename = $domainFile->filename;
+        $this->title = $domainFile->title;
+        $this->extension = $domainFile->extension;
+        $this->mime = (string)$domainFile->mime;
         $this->size = $domainFile->size;
-        $this->author = $domainFile->user_id ?? 0;
-        $this->file_hash_hex = $domainFile->hash_hex;
+        $this->author = $domainFile->author;
+        $this->date = $domainFile->date;
+        $this->status = $domainFile->status;
+        $this->type = $domainFile->type;
+        $this->target = $domainFile->target;
+        $this->is_removed = $domainFile->is_removed ? 1 : 0;
+        $this->file_hash = $domainFile->file_hash;
+        $this->file_hash_hex = $domainFile->getHashHex();
+        $this->filepath = $this->getFilePath();
     }
 
     /**

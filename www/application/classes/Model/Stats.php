@@ -56,9 +56,12 @@ class Model_Stats extends Model
     public function __construct($type, $id)
     {
         $this->statsService = new Service_StatsService();
-        $this->redis = Infrastructure_Redis::instance();
 
-        if (!$this->redis) {
+        try {
+            $this->redis = Infrastructure_Redis::instance();
+        } catch (Exception $e) {
+            // Redis unavailable — stats become no-ops
+            $this->redis = null;
             return;
         }
 
@@ -104,6 +107,10 @@ class Model_Stats extends Model
      */
     public function hit()
     {
+        if (!$this->redis) {
+            return false;
+        }
+
         $group = $this->generateGroup();
 
         $updated = $this->redis->zIncrBy($this->key, 1, $group);
@@ -121,6 +128,10 @@ class Model_Stats extends Model
      */
     public function get($start = 0, $end = false)
     {
+        if (!$this->redis) {
+            return 0;
+        }
+
         if ($end === false) {
             $end = strtotime("now");
         }

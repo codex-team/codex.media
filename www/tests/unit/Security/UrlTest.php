@@ -132,12 +132,13 @@ class UrlTest extends PHPUnit\Framework\TestCase
 
     public function testValidateAcceptsPublicLiteralIp()
     {
-        // Literal IPs are resolved via gethostbyname(), which returns the
-        // input unchanged — resolve() treats that as "no records" and fails.
-        // This documents current behavior: validate() only accepts hostnames
-        // that resolve through DNS, not bare IP literals.
-        $this->expectException(Kohana_Exception::class);
-        Security_Url::validate('http://93.184.216.34/');
+        // A bare public IP literal is a valid target: resolve() returns it
+        // unchanged and isPublicIp() confirms it is public.
+        $result = Security_Url::validate('http://93.184.216.34/');
+
+        $this->assertSame('93.184.216.34', $result['host']);
+        $this->assertSame('93.184.216.34', $result['ip']);
+        $this->assertSame(80, $result['port']);
     }
 
     public function testValidateRejectsUnresolvableHostname()

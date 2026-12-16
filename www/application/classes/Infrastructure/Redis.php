@@ -18,8 +18,11 @@ class Infrastructure_Redis
     public static function instance(): Redis
     {
         if (self::$instance === null) {
-            self::$instance = new Redis();
-            self::$instance->connect('127.0.0.1', 6379);
+            $redis = new Redis();
+            $host = Arr::get($_SERVER, 'REDIS_HOST', '127.0.0.1');
+            $port = (int)Arr::get($_SERVER, 'REDIS_PORT', 6379);
+            $redis->connect($host, $port);
+            self::$instance = $redis;
         }
         return self::$instance;
     }

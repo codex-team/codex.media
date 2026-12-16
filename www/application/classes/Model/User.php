@@ -100,8 +100,14 @@ class Model_User extends Model
         $this->id = $domainUser->id;
         $this->name = $domainUser->name;
         $this->email = $domainUser->email;
+        $this->bio = $domainUser->bio;
+        $this->password = $domainUser->password;
         $this->photo = $domainUser->photo;
+        $this->photo_medium = $domainUser->photo_medium;
+        $this->photo_big = $domainUser->photo_big;
         $this->role = $domainUser->role;
+        $this->status = $domainUser->status;
+        $this->dt_reg = $domainUser->dt_reg;
         $this->isConfirmed = $domainUser->is_confirmed;
 
         // Compute derived properties
@@ -218,7 +224,13 @@ class Model_User extends Model
 
     public function getLastOnlineTimestamp()
     {
-        return (int) $this->redis->get('user:' . $this->id . ':online:timestamp');
+        try {
+            $redis = Infrastructure_Redis::instance();
+        } catch (Exception $e) {
+            return 0;
+        }
+
+        return (int) $redis->get('user:' . $this->id . ':online:timestamp');
     }
 
     public function setAuthCookie($id)
@@ -366,7 +378,7 @@ class Model_User extends Model
 
     public function isConfirmed()
     {
-        return $this->domainUser ? $this->domainUser->is_confirmed : false;
+        return (bool)$this->isConfirmed;
     }
 
     /**

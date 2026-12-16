@@ -9,70 +9,95 @@ declare(strict_types=1);
  */
 class Repository_FileRepository
 {
-    private Dao_Files $dao;
-
-    public function __construct()
-    {
-        $this->dao = new Dao_Files();
-    }
-
     public function findById(int $id): ?Domain_File
     {
-        $row = $this->dao->find($id);
-        if ($row === null) {
+        $row = Dao_Files::select()
+            ->where('id', '=', $id)
+            ->limit(1)
+            ->execute();
+
+        if (empty($row)) {
             return null;
         }
+
         return $this->hydrate($row);
     }
 
     public function findByHashHex(string $hashHex): ?Domain_File
     {
-        $rows = $this->dao->builder()
-            ->where('hash_hex', '=', $hashHex)
+        $row = Dao_Files::select()
+            ->where('file_hash', '=', hex2bin($hashHex))
             ->limit(1)
-            ->find_all();
-        if (empty($rows)) {
+            ->execute();
+
+        if (empty($row)) {
             return null;
         }
-        return $this->hydrate($rows[0]);
+
+        return $this->hydrate($row);
     }
 
-    public function save(Domain_File $file): void
+    /**
+     * Persists the file. Returns the file id (new or existing).
+     */
+    public function save(Domain_File $file): int
     {
-        $data = [
-            'hash_hex' => $file->hash_hex,
-            'original_name' => $file->original_name,
-            'mime_type' => $file->mime_type,
-            'size' => $file->size,
-            'user_id' => $file->user_id,
-        ];
-
         if ($file->id === null) {
-            $this->dao->insert($data);
-            $file->id = (int)$this->dao->lastInsertId();
-        } else {
-            $this->dao->builder()->where('id', '=', $file->id)->update($data);
+            $insert = Dao_Files::insert()
+                ->set('filename', $file->filename)
+                ->set('title', $file->title)
+                ->set('author', $file->author)
+                ->set('size', $file->size)
+                ->set('extension', $file->extension)
+                ->set('mime', $file->mime)
+                ->set('type', $file->type)
+                ->set('target', $file->target)
+                ->set('file_hash', $file->file_hash !== null ? hex2bin($file->file_hash) : null);
+
+            $newId = $insert->execute();
+
+            if (!$newId) {
+                throw new RuntimeException('Failed to insert file');
+            }
+
+            $file->id = (int)$newId;
+
+            return $file->id;
         }
+
+        Dao_Files::update()
+            ->where('id', '=', $file->id)
+            ->set('title', $file->title)
+            ->set('is_removed', $file->is_removed ? 1 : 0)
+            ->set('status', $file->status)
+            ->execute();
+
+        return $file->id;
     }
 
     public function delete(int $id): void
     {
-        $this->dao->builder()->where('id', '=', $id)->delete();
+        Dao_Files::delete()
+            ->where('id', '=', $id)
+            ->execute();
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     private function hydrate(array $row): Domain_File
     {
         return new Domain_File([
             'id' => (int)$row['id'],
-            'hash_hex' => (string)$row['hash_hex'],
-            'original_name' => (string)($row['original_name'] ?? ''),
-            'mime_type' => (string)($row['mime_type'] ?? ''),
-            'size' => (int)($row['size'] ?? 0),
-            'user_id' => isset($row['user_id']) ? (int)$row['user_id'] : null,
-            'created_at' => $row['created_at'] ?? null,
+            'filename' => (string)($row['filename'] ?? ''),
+            'title' => (string)($row['title'] ?? ''),
+            'author' => (int)($row['author'] ?? 0),
+            'size' => (float)($row['size'] ?? 0),
+            'extension' => (string)($row['extension'] ?? ''),
+            'mime' => $row['mime'] ?? null,
+            'type' => (int)($row['type'] ?? 0),
+            'target' => isset($row['target']) ? (int)$row['target'] : null,
+            'is_removed' => (bool)($row['is_removed'] ?? false),
+            'status' => (int)($row['status'] ?? 0),
+            'file_hash' => $row['file_hash'] ?? null,
+            'date' => $row['date'] ?? null,
         ]);
     }
 }

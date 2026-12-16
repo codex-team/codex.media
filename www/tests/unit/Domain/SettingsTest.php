@@ -8,24 +8,33 @@ class SettingsTest extends TestCase
     public function testCreateSettingsWithDefaults(): void
     {
         $settings = new Domain_Settings();
-        
-        $this->assertNull($settings->id);
-        $this->assertEquals('', $settings->key);
+
+        // The `settings` table has no id column; `name` is the primary key
+        $this->assertEquals('', $settings->name);
         $this->assertEquals('', $settings->value);
+        $this->assertNull($settings->label);
     }
 
     public function testCreateSettingsWithData(): void
     {
         $data = [
-            'id' => 1,
-            'key' => 'site_name',
+            'name' => 'site_name',
             'value' => 'Codex Media',
+            'label' => 'Site name',
         ];
 
         $settings = new Domain_Settings($data);
 
-        $this->assertEquals(1, $settings->id);
-        $this->assertEquals('site_name', $settings->key);
+        $this->assertEquals('site_name', $settings->name);
         $this->assertEquals('Codex Media', $settings->value);
+        $this->assertEquals('Site name', $settings->label);
+    }
+
+    public function testIgnoresUnknownFields(): void
+    {
+        $settings = new Domain_Settings(['name' => 'a', 'nonexistent' => 'x']);
+
+        $this->assertEquals('a', $settings->name);
+        $this->assertFalse(property_exists($settings, 'nonexistent'));
     }
 }

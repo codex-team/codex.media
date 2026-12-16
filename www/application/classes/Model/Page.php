@@ -126,8 +126,11 @@ class Model_Page extends Model
         $this->content = $domainPage->content;
         $this->cover = $domainPage->cover;
         $this->type = $domainPage->type;
+        $this->date = $domainPage->date;
+        $this->dt_pin = $domainPage->dt_pin;
+        $this->isPinned = $domainPage->isPinned();
+        $this->rich_view = $domainPage->rich_view ? 1 : 0;
         $this->id_parent = $domainPage->parent_id ?? 0;
-        $this->isPinned = $domainPage->is_pinned;
 
         // Load author
         if ($domainPage->author !== null) {
@@ -139,14 +142,8 @@ class Model_Page extends Model
             $this->parent = new Model_Page($domainPage->parent->id);
         }
 
-        // Load owner
-        if ($domainPage->owner !== null) {
-            $this->owner = [
-                'name' => $domainPage->owner->name,
-                'photo' => $domainPage->owner->photo,
-                'url' => '/user/' . $domainPage->owner->id,
-            ];
-        }
+        // Owner (same logic as getOwner())
+        $this->getOwner();
 
         // Compute derived properties
         $this->uri = $this->getPageUri();

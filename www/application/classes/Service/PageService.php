@@ -11,13 +11,11 @@ class Service_PageService
 {
     private Repository_PageRepository $pageRepository;
     private Repository_UserRepository $userRepository;
-    private Repository_CommentRepository $commentRepository;
 
     public function __construct()
     {
         $this->pageRepository = new Repository_PageRepository();
         $this->userRepository = new Repository_UserRepository();
-        $this->commentRepository = new Repository_CommentRepository();
     }
 
     public function getPage(int $id): ?Domain_Page
@@ -33,13 +31,8 @@ class Service_PageService
         }
 
         // Load parent
-        if ($page->parent_id !== null) {
+        if ($page->parent_id !== null && $page->parent_id > 0) {
             $page->parent = $this->pageRepository->findById($page->parent_id);
-        }
-
-        // Load owner
-        if ($page->owner_id !== null) {
-            $page->owner = $this->userRepository->findById($page->owner_id);
         }
 
         return $page;
@@ -75,27 +68,13 @@ class Service_PageService
         return $children;
     }
 
-    public function savePage(Domain_Page $page): void
+    public function savePage(Domain_Page $page): int
     {
-        $this->pageRepository->save($page);
+        return $this->pageRepository->save($page);
     }
 
     public function deletePage(int $id): void
     {
         $this->pageRepository->delete($id);
-    }
-
-    /**
-     * @return Domain_Comment[]
-     */
-    public function getComments(int $pageId, int $limit = 50, int $offset = 0): array
-    {
-        $comments = $this->commentRepository->findByPageId($pageId, $limit, $offset);
-        foreach ($comments as $comment) {
-            if ($comment->author_id !== null) {
-                $comment->author = $this->userRepository->findById($comment->author_id);
-            }
-        }
-        return $comments;
     }
 }

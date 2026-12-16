@@ -53,11 +53,21 @@ class Service_UserService
 
     public function banUser(int $userId): void
     {
-        $this->changeRole($userId, Domain_User::ROLE_BANNED);
+        $user = $this->userRepository->findById($userId);
+        if ($user === null) {
+            throw new RuntimeException("User not found: $userId");
+        }
+        $user->status = Domain_User::STATUS_BANNED;
+        $this->userRepository->save($user);
     }
 
     public function unbanUser(int $userId): void
     {
-        $this->changeRole($userId, Domain_User::ROLE_REGISTERED);
+        $user = $this->userRepository->findById($userId);
+        if ($user === null) {
+            throw new RuntimeException("User not found: $userId");
+        }
+        $user->status = Domain_User::STATUS_NORMAL;
+        $this->userRepository->save($user);
     }
 }

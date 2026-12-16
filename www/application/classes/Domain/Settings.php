@@ -8,9 +8,12 @@ declare(strict_types=1);
  */
 class Domain_Settings
 {
-    public ?int $id = null;
-    public string $key = '';
+    /**
+     * The `settings` table has no id column; `name` is the primary key.
+     */
+    public string $name = '';
     public string $value = '';
+    public ?string $label = null;
 
     public function __construct(array $data = [])
     {

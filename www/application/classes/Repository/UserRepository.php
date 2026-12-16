@@ -9,35 +9,37 @@ declare(strict_types=1);
  */
 class Repository_UserRepository
 {
-    private Dao_Users $dao;
-
-    public function __construct()
-    {
-        $this->dao = new Dao_Users();
-    }
-
     public function findById(int $id): ?Domain_User
     {
-        $row = $this->dao->find($id);
-        if ($row === null) {
+        $row = Dao_Users::select()
+            ->where('id', '=', $id)
+            ->limit(1)
+            ->execute();
+
+        if (empty($row)) {
             return null;
         }
+
         return $this->hydrate($row);
     }
 
     public function findByEmail(string $email): ?Domain_User
     {
-        $rows = $this->dao->builder()
+        $row = Dao_Users::select()
             ->where('email', '=', $email)
             ->limit(1)
-            ->find_all();
-        if (empty($rows)) {
+            ->execute();
+
+        if (empty($row)) {
             return null;
         }
-        return $this->hydrate($rows[0]);
+
+        return $this->hydrate($row);
     }
 
     /**
+     * @param int[] $ids
+     *
      * @return Domain_User[]
      */
     public function findMany(array $ids): array
@@ -45,47 +47,97 @@ class Repository_UserRepository
         if (empty($ids)) {
             return [];
         }
-        $rows = $this->dao->find_many('id', $ids);
-        return array_map(fn(array $row) => $this->hydrate($row), $rows);
+
+        $rows = Dao_Users::select()
+            ->where_in('id', $ids)
+            ->execute();
+
+        return $this->hydrateMany($rows);
     }
 
-    public function save(Domain_User $user): void
+    /**
+     * Persists the user. Returns the user id (new or existing).
+     */
+    public function save(Domain_User $user): int
     {
-        $data = [
-            'email' => $user->email,
-            'name' => $user->name,
-            'photo' => $user->photo,
-            'role' => $user->role,
-            'is_confirmed' => $user->is_confirmed ? 1 : 0,
-        ];
-
         if ($user->id === null) {
-            $this->dao->insert($data);
-            $user->id = (int)$this->dao->lastInsertId();
-        } else {
-            $this->dao->builder()->where('id', '=', $user->id)->update($data);
+            $insert = Dao_Users::insert()
+                ->set('email', $user->email)
+                ->set('name', $user->name)
+                ->set('password', $user->password)
+                ->set('bio', $user->bio)
+                ->set('photo', $user->photo)
+                ->set('photo_medium', $user->photo_medium)
+                ->set('photo_big', $user->photo_big)
+                ->set('role', $user->role)
+                ->set('status', $user->status)
+                ->set('isConfirmed', $user->is_confirmed ? 1 : 0);
+
+            $newId = $insert->execute();
+
+            if (!$newId) {
+                throw new RuntimeException('Failed to insert user');
+            }
+
+            $user->id = (int)$newId;
+
+            return $user->id;
         }
+
+        Dao_Users::update()
+            ->where('id', '=', $user->id)
+            ->set('email', $user->email)
+            ->set('name', $user->name)
+            ->set('bio', $user->bio)
+            ->set('photo', $user->photo)
+            ->set('photo_medium', $user->photo_medium)
+            ->set('photo_big', $user->photo_big)
+            ->set('role', $user->role)
+            ->set('status', $user->status)
+            ->set('isConfirmed', $user->is_confirmed ? 1 : 0)
+            ->clearcache('user:' . $user->id)
+            ->execute();
+
+        return $user->id;
     }
 
     public function delete(int $id): void
     {
-        $this->dao->builder()->where('id', '=', $id)->delete();
+        Dao_Users::delete()
+            ->where('id', '=', $id)
+            ->clearcache('user:' . $id)
+            ->execute();
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     private function hydrate(array $row): Domain_User
     {
         return new Domain_User([
             'id' => (int)$row['id'],
-            'email' => (string)$row['email'],
+            'email' => (string)($row['email'] ?? ''),
             'name' => (string)($row['name'] ?? ''),
+            'bio' => (string)($row['bio'] ?? ''),
+            'password' => (string)($row['password'] ?? ''),
             'photo' => (string)($row['photo'] ?? ''),
+            'photo_medium' => (string)($row['photo_medium'] ?? ''),
+            'photo_big' => (string)($row['photo_big'] ?? ''),
             'role' => (int)($row['role'] ?? Domain_User::ROLE_REGISTERED),
-            'is_confirmed' => (bool)($row['is_confirmed'] ?? false),
-            'created_at' => $row['created_at'] ?? null,
-            'updated_at' => $row['updated_at'] ?? null,
+            'status' => (int)($row['status'] ?? Domain_User::STATUS_NORMAL),
+            'is_confirmed' => (bool)($row['isConfirmed'] ?? false),
+            'dt_reg' => $row['dt_reg'] ?? null,
         ]);
+    }
+
+    /**
+     * @return Domain_User[]
+     */
+    private function hydrateMany($rows): array
+    {
+        $users = [];
+
+        foreach ($rows ?: [] as $row) {
+            $users[] = $this->hydrate((array)$row);
+        }
+
+        return $users;
     }
 }

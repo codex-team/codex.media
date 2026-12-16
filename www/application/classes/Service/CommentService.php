@@ -26,12 +26,12 @@ class Service_CommentService
         }
 
         // Load author
-        if ($comment->author_id !== null) {
-            $comment->author = $this->userRepository->findById($comment->author_id);
+        if ($comment->user_id > 0) {
+            $comment->author = $this->userRepository->findById($comment->user_id);
         }
 
         // Load parent comment
-        if ($comment->parent_id !== null) {
+        if ($comment->parent_id > 0) {
             $comment->parent_comment = $this->commentRepository->findById($comment->parent_id);
         }
 
@@ -45,8 +45,8 @@ class Service_CommentService
     {
         $comments = $this->commentRepository->findByPageId($pageId, $limit, $offset);
         foreach ($comments as $comment) {
-            if ($comment->author_id !== null) {
-                $comment->author = $this->userRepository->findById($comment->author_id);
+            if ($comment->user_id > 0) {
+                $comment->author = $this->userRepository->findById($comment->user_id);
             }
         }
         return $comments;
@@ -57,22 +57,22 @@ class Service_CommentService
      */
     public function getCommentsByUser(int $userId, int $limit = 50, int $offset = 0): array
     {
-        $comments = $this->commentRepository->findByAuthorId($userId, $limit, $offset);
+        $comments = $this->commentRepository->findByUserId($userId, $limit, $offset);
         foreach ($comments as $comment) {
-            if ($comment->author_id !== null) {
-                $comment->author = $this->userRepository->findById($comment->author_id);
+            if ($comment->user_id > 0) {
+                $comment->author = $this->userRepository->findById($comment->user_id);
             }
         }
         return $comments;
     }
 
-    public function saveComment(Domain_Comment $comment): void
+    public function saveComment(Domain_Comment $comment): int
     {
-        $this->commentRepository->save($comment);
+        return $this->commentRepository->save($comment);
     }
 
-    public function deleteComment(int $id): void
+    public function deleteComment(int $id, int $pageId): void
     {
-        $this->commentRepository->delete($id);
+        $this->commentRepository->markRemoved($id, $pageId);
     }
 }

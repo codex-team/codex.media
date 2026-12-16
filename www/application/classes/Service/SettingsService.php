@@ -24,19 +24,22 @@ class Service_SettingsService
         return $this->settingsRepository->findAllAsMap();
     }
 
-    public function get(string $key): ?string
+    public function get(string $name): ?string
     {
-        $setting = $this->settingsRepository->findByKey($key);
+        $setting = $this->settingsRepository->findByName($name);
         return $setting?->value;
     }
 
-    public function set(string $key, string $value): void
+    public function set(string $name, string $value, ?string $label = null): void
     {
-        $setting = $this->settingsRepository->findByKey($key);
+        $setting = $this->settingsRepository->findByName($name);
         if ($setting === null) {
-            $setting = new Domain_Settings(['key' => $key, 'value' => $value]);
+            $setting = new Domain_Settings(['name' => $name, 'value' => $value, 'label' => $label]);
         } else {
             $setting->value = $value;
+            if ($label !== null) {
+                $setting->label = $label;
+            }
         }
         $this->settingsRepository->save($setting);
     }

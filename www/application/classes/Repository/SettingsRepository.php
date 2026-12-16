@@ -9,32 +9,18 @@ declare(strict_types=1);
  */
 class Repository_SettingsRepository
 {
-    private Dao_Settings $dao;
-
-    public function __construct()
+    public function findByName(string $name): ?Domain_Settings
     {
-        $this->dao = new Dao_Settings();
-    }
-
-    public function findById(int $id): ?Domain_Settings
-    {
-        $row = $this->dao->find($id);
-        if ($row === null) {
-            return null;
-        }
-        return $this->hydrate($row);
-    }
-
-    public function findByKey(string $key): ?Domain_Settings
-    {
-        $rows = $this->dao->builder()
-            ->where('key', '=', $key)
+        $row = Dao_Settings::select()
+            ->where('name', '=', $name)
             ->limit(1)
-            ->find_all();
-        if (empty($rows)) {
+            ->execute();
+
+        if (empty($row)) {
             return null;
         }
-        return $this->hydrate($rows[0]);
+
+        return $this->hydrate($row);
     }
 
     /**
@@ -42,43 +28,56 @@ class Repository_SettingsRepository
      */
     public function findAllAsMap(): array
     {
-        $rows = $this->dao->builder()->find_all();
+        $rows = Dao_Settings::select()
+            ->cached(Date::MINUTE * 30, 'settings')
+            ->execute();
+
         $result = [];
-        foreach ($rows as $row) {
-            $result[$row['key']] = (string)$row['value'];
+        foreach ($rows ?: [] as $row) {
+            $result[$row['name']] = (string)($row['value'] ?? '');
         }
+
         return $result;
     }
 
+    /**
+     * Inserts or updates a setting (upsert by `name`).
+     */
     public function save(Domain_Settings $setting): void
     {
-        $data = [
-            'key' => $setting->key,
-            'value' => $setting->value,
-        ];
+        $exists = $this->findByName($setting->name) !== null;
 
-        if ($setting->id === null) {
-            $this->dao->insert($data);
-            $setting->id = (int)$this->dao->lastInsertId();
+        if ($exists) {
+            Dao_Settings::update()
+                ->where('name', '=', $setting->name)
+                ->set('value', $setting->value)
+                ->set('label', $setting->label)
+                ->clearcache('settings')
+                ->execute();
         } else {
-            $this->dao->builder()->where('id', '=', $setting->id)->update($data);
+            Dao_Settings::insert()
+                ->set('name', $setting->name)
+                ->set('value', $setting->value)
+                ->set('label', $setting->label)
+                ->clearcache('settings')
+                ->execute();
         }
     }
 
-    public function delete(int $id): void
+    public function delete(string $name): void
     {
-        $this->dao->builder()->where('id', '=', $id)->delete();
+        Dao_Settings::delete()
+            ->where('name', '=', $name)
+            ->clearcache('settings')
+            ->execute();
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     private function hydrate(array $row): Domain_Settings
     {
         return new Domain_Settings([
-            'id' => (int)$row['id'],
-            'key' => (string)$row['key'],
-            'value' => (string)$row['value'],
+            'name' => (string)$row['name'],
+            'value' => (string)($row['value'] ?? ''),
+            'label' => $row['label'] ?? null,
         ]);
     }
 }

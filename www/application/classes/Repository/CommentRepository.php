@@ -9,19 +9,17 @@ declare(strict_types=1);
  */
 class Repository_CommentRepository
 {
-    private Dao_Comments $dao;
-
-    public function __construct()
-    {
-        $this->dao = new Dao_Comments();
-    }
-
     public function findById(int $id): ?Domain_Comment
     {
-        $row = $this->dao->find($id);
-        if ($row === null) {
+        $row = Dao_Comments::select()
+            ->where('id', '=', $id)
+            ->limit(1)
+            ->execute();
+
+        if (empty($row)) {
             return null;
         }
+
         return $this->hydrate($row);
     }
 
@@ -30,63 +28,127 @@ class Repository_CommentRepository
      */
     public function findByPageId(int $pageId, int $limit = 50, int $offset = 0): array
     {
-        $rows = $this->dao->builder()
+        $query = Dao_Comments::select()
             ->where('page_id', '=', $pageId)
-            ->order_by('created_at', 'DESC')
-            ->limit($limit)
-            ->offset($offset)
-            ->find_all();
-        return array_map(fn(array $row) => $this->hydrate($row), $rows);
+            ->where('is_removed', '=', 0)
+            ->order_by('id', 'ASC')
+            ->offset($offset);
+
+        if ($limit > 0) {
+            $query->limit($limit);
+        }
+
+        return $this->hydrateMany($query->execute());
     }
 
     /**
      * @return Domain_Comment[]
      */
-    public function findByAuthorId(int $authorId, int $limit = 50, int $offset = 0): array
+    public function findByUserId(int $userId, int $limit = 50, int $offset = 0): array
     {
-        $rows = $this->dao->builder()
-            ->where('author_id', '=', $authorId)
-            ->order_by('created_at', 'DESC')
-            ->limit($limit)
-            ->offset($offset)
-            ->find_all();
-        return array_map(fn(array $row) => $this->hydrate($row), $rows);
-    }
+        $query = Dao_Comments::select()
+            ->where('user_id', '=', $userId)
+            ->where('is_removed', '=', 0)
+            ->order_by('id', 'DESC')
+            ->offset($offset);
 
-    public function save(Domain_Comment $comment): void
-    {
-        $data = [
-            'page_id' => $comment->page_id,
-            'author_id' => $comment->author_id,
-            'parent_id' => $comment->parent_id,
-            'content' => $comment->content,
-        ];
-
-        if ($comment->id === null) {
-            $this->dao->insert($data);
-            $comment->id = (int)$this->dao->lastInsertId();
-        } else {
-            $this->dao->builder()->where('id', '=', $comment->id)->update($data);
+        if ($limit > 0) {
+            $query->limit($limit);
         }
-    }
 
-    public function delete(int $id): void
-    {
-        $this->dao->builder()->where('id', '=', $id)->delete();
+        return $this->hydrateMany($query->execute());
     }
 
     /**
-     * @return array<string, mixed>
+     * @return Domain_Comment[]
      */
+    public function findSubcomments(int $parentId): array
+    {
+        $rows = Dao_Comments::select()
+            ->where('parent_id', '=', $parentId)
+            ->where('is_removed', '=', 0)
+            ->order_by('id', 'ASC')
+            ->execute();
+
+        return $this->hydrateMany($rows);
+    }
+
+    /**
+     * Persists the comment. Returns the comment id (new or existing).
+     */
+    public function save(Domain_Comment $comment): int
+    {
+        if ($comment->id === null) {
+            $insert = Dao_Comments::insert()
+                ->set('user_id', $comment->user_id)
+                ->set('text', $comment->text)
+                ->set('page_id', $comment->page_id)
+                ->set('root_id', $comment->root_id)
+                ->set('parent_id', $comment->parent_id)
+                ->clearcache('comments_page:' . $comment->page_id, ['comments:by:page:' . $comment->page_id]);
+
+            $newId = $insert->execute();
+
+            if (!$newId) {
+                throw new RuntimeException('Failed to insert comment');
+            }
+
+            $comment->id = (int)$newId;
+
+            // Root comment points to itself
+            if ($comment->root_id === 0) {
+                Dao_Comments::update()
+                    ->where('id', '=', $comment->id)
+                    ->set('root_id', $comment->id)
+                    ->execute();
+            }
+
+            return $comment->id;
+        }
+
+        Dao_Comments::update()
+            ->where('id', '=', $comment->id)
+            ->set('is_removed', $comment->is_removed ? 1 : 0)
+            ->clearcache('comments_page:' . $comment->page_id, ['comments:by:page:' . $comment->page_id])
+            ->execute();
+
+        return $comment->id;
+    }
+
+    public function markRemoved(int $id, int $pageId): void
+    {
+        Dao_Comments::update()
+            ->where('id', '=', $id)
+            ->set('is_removed', 1)
+            ->clearcache('comments_page:' . $pageId, ['comments:by:page:' . $pageId])
+            ->execute();
+    }
+
     private function hydrate(array $row): Domain_Comment
     {
         return new Domain_Comment([
             'id' => (int)$row['id'],
             'page_id' => (int)$row['page_id'],
-            'author_id' => isset($row['author_id']) ? (int)$row['author_id'] : null,
-            'parent_id' => isset($row['parent_id']) ? (int)$row['parent_id'] : null,
-            'content' => (string)$row['content'],
-            'created_at' => $row['created_at'] ?? null,
+            'user_id' => (int)($row['user_id'] ?? 0),
+            'root_id' => (int)($row['root_id'] ?? 0),
+            'parent_id' => (int)($row['parent_id'] ?? 0),
+            'text' => (string)($row['text'] ?? ''),
+            'is_removed' => (bool)($row['is_removed'] ?? false),
+            'dt_create' => $row['dt_create'] ?? null,
         ]);
+    }
+
+    /**
+     * @return Domain_Comment[]
+     */
+    private function hydrateMany($rows): array
+    {
+        $comments = [];
+
+        foreach ($rows ?: [] as $row) {
+            $comments[] = $this->hydrate((array)$row);
+        }
+
+        return $comments;
     }
 }

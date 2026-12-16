@@ -5,10 +5,20 @@ use PHPUnit\Framework\TestCase;
 
 class UserTest extends TestCase
 {
+    public function testConstantsMatchModelUser(): void
+    {
+        // Domain constants MUST stay in sync with Model_User (DB column values)
+        $this->assertSame(Model_User::ADMIN, Domain_User::ROLE_ADMIN);
+        $this->assertSame(Model_User::TEACHER, Domain_User::ROLE_TEACHER);
+        $this->assertSame(Model_User::REGISTERED, Domain_User::ROLE_REGISTERED);
+        $this->assertSame(Model_User::BANNED, Domain_User::STATUS_BANNED);
+        $this->assertSame(Model_User::STANDARD, Domain_User::STATUS_NORMAL);
+    }
+
     public function testCreateUserWithDefaults(): void
     {
         $user = new Domain_User();
-        
+
         $this->assertNull($user->id);
         $this->assertEquals('', $user->email);
         $this->assertEquals('', $user->name);
@@ -40,6 +50,9 @@ class UserTest extends TestCase
         $user = new Domain_User(['role' => Domain_User::ROLE_ADMIN]);
         $this->assertTrue($user->isAdmin());
 
+        $user = new Domain_User(['role' => Domain_User::ROLE_TEACHER]);
+        $this->assertFalse($user->isAdmin());
+
         $user = new Domain_User(['role' => Domain_User::ROLE_REGISTERED]);
         $this->assertFalse($user->isAdmin());
     }
@@ -49,16 +62,19 @@ class UserTest extends TestCase
         $user = new Domain_User(['role' => Domain_User::ROLE_TEACHER]);
         $this->assertTrue($user->isTeacher());
 
+        $user = new Domain_User(['role' => Domain_User::ROLE_ADMIN]);
+        $this->assertTrue($user->isTeacher());
+
         $user = new Domain_User(['role' => Domain_User::ROLE_REGISTERED]);
         $this->assertFalse($user->isTeacher());
     }
 
     public function testIsBanned(): void
     {
-        $user = new Domain_User(['role' => Domain_User::ROLE_BANNED]);
+        $user = new Domain_User(['status' => Domain_User::STATUS_BANNED]);
         $this->assertTrue($user->isBanned());
 
-        $user = new Domain_User(['role' => Domain_User::ROLE_REGISTERED]);
+        $user = new Domain_User(['status' => Domain_User::STATUS_NORMAL]);
         $this->assertFalse($user->isBanned());
     }
 
@@ -69,5 +85,22 @@ class UserTest extends TestCase
 
         $user = new Domain_User(['is_confirmed' => false]);
         $this->assertFalse($user->isConfirmed());
+    }
+
+    public function testHasPassword(): void
+    {
+        $user = new Domain_User(['password' => 'hash']);
+        $this->assertTrue($user->hasPassword());
+
+        $user = new Domain_User();
+        $this->assertFalse($user->hasPassword());
+    }
+
+    public function testGetRoleName(): void
+    {
+        $this->assertEquals('admin', (new Domain_User(['role' => Domain_User::ROLE_ADMIN]))->getRoleName());
+        $this->assertEquals('teacher', (new Domain_User(['role' => Domain_User::ROLE_TEACHER]))->getRoleName());
+        $this->assertEquals('registered', (new Domain_User(['role' => Domain_User::ROLE_REGISTERED]))->getRoleName());
+        $this->assertEquals('unknown', (new Domain_User(['role' => 99]))->getRoleName());
     }
 }

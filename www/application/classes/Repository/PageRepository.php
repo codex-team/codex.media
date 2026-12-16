@@ -9,23 +9,23 @@ declare(strict_types=1);
  */
 class Repository_PageRepository
 {
-    private Dao_Pages $dao;
-
-    public function __construct()
-    {
-        $this->dao = new Dao_Pages();
-    }
-
     public function findById(int $id): ?Domain_Page
     {
-        $row = $this->dao->find($id);
-        if ($row === null) {
+        $row = Dao_Pages::select()
+            ->where('id', '=', $id)
+            ->limit(1)
+            ->execute();
+
+        if (empty($row)) {
             return null;
         }
+
         return $this->hydrate($row);
     }
 
     /**
+     * @param int[] $ids
+     *
      * @return Domain_Page[]
      */
     public function findMany(array $ids): array
@@ -33,8 +33,12 @@ class Repository_PageRepository
         if (empty($ids)) {
             return [];
         }
-        $rows = $this->dao->find_many('id', $ids);
-        return array_map(fn(array $row) => $this->hydrate($row), $rows);
+
+        $rows = Dao_Pages::select()
+            ->where_in('id', $ids)
+            ->execute();
+
+        return $this->hydrateMany($rows);
     }
 
     /**
@@ -42,13 +46,17 @@ class Repository_PageRepository
      */
     public function findByAuthorId(int $authorId, int $limit = 20, int $offset = 0): array
     {
-        $rows = $this->dao->builder()
-            ->where('author_id', '=', $authorId)
-            ->order_by('created_at', 'DESC')
-            ->limit($limit)
-            ->offset($offset)
-            ->find_all();
-        return array_map(fn(array $row) => $this->hydrate($row), $rows);
+        $query = Dao_Pages::select()
+            ->where('author', '=', $authorId)
+            ->where('status', '=', Domain_Page::STATUS_SHOWING)
+            ->order_by('id', 'DESC')
+            ->offset($offset);
+
+        if ($limit > 0) {
+            $query->limit($limit);
+        }
+
+        return $this->hydrateMany($query->execute());
     }
 
     /**
@@ -56,11 +64,13 @@ class Repository_PageRepository
      */
     public function findByParentId(int $parentId): array
     {
-        $rows = $this->dao->builder()
-            ->where('parent_id', '=', $parentId)
-            ->order_by('created_at', 'ASC')
-            ->find_all();
-        return array_map(fn(array $row) => $this->hydrate($row), $rows);
+        $rows = Dao_Pages::select()
+            ->where('id_parent', '=', $parentId)
+            ->where('status', '=', Domain_Page::STATUS_SHOWING)
+            ->order_by('id', 'ASC')
+            ->execute();
+
+        return $this->hydrateMany($rows);
     }
 
     /**
@@ -68,61 +78,98 @@ class Repository_PageRepository
      */
     public function findByType(int $type, int $limit = 20, int $offset = 0): array
     {
-        $rows = $this->dao->builder()
+        $query = Dao_Pages::select()
             ->where('type', '=', $type)
-            ->where('status', '=', Domain_Page::STATUS_ACTIVE)
-            ->order_by('created_at', 'DESC')
-            ->limit($limit)
-            ->offset($offset)
-            ->find_all();
-        return array_map(fn(array $row) => $this->hydrate($row), $rows);
+            ->where('status', '=', Domain_Page::STATUS_SHOWING)
+            ->order_by('id', 'DESC')
+            ->offset($offset);
+
+        if ($limit > 0) {
+            $query->limit($limit);
+        }
+
+        return $this->hydrateMany($query->execute());
     }
 
-    public function save(Domain_Page $page): void
+    /**
+     * Persists the page. Returns the page id (new or existing).
+     */
+    public function save(Domain_Page $page): int
     {
-        $data = [
-            'title' => $page->title,
-            'content' => $page->content,
-            'cover' => $page->cover,
-            'type' => $page->type,
-            'status' => $page->status,
-            'author_id' => $page->author_id,
-            'parent_id' => $page->parent_id,
-            'owner_id' => $page->owner_id,
-            'is_pinned' => $page->is_pinned ? 1 : 0,
-        ];
-
         if ($page->id === null) {
-            $this->dao->insert($data);
-            $page->id = (int)$this->dao->lastInsertId();
-        } else {
-            $this->dao->builder()->where('id', '=', $page->id)->update($data);
+            $insert = Dao_Pages::insert()
+                ->set('author', (int)$page->author_id)
+                ->set('id_parent', (int)($page->parent_id ?? 0))
+                ->set('title', $page->title)
+                ->set('content', $page->content)
+                ->set('cover', $page->cover)
+                ->set('rich_view', $page->rich_view ? 1 : 0)
+                ->set('dt_pin', $page->dt_pin)
+                ->set('type', $page->type);
+
+            $newId = $insert->execute();
+
+            if (!$newId) {
+                throw new RuntimeException('Failed to insert page');
+            }
+
+            $page->id = (int)$newId;
+
+            return $page->id;
         }
+
+        Dao_Pages::update()
+            ->where('id', '=', $page->id)
+            ->set('status', $page->status)
+            ->set('id_parent', (int)($page->parent_id ?? 0))
+            ->set('title', $page->title)
+            ->set('cover', $page->cover)
+            ->set('content', $page->content)
+            ->set('rich_view', $page->rich_view ? 1 : 0)
+            ->set('dt_pin', $page->dt_pin)
+            ->set('type', $page->type)
+            ->clearcache('page:' . $page->id)
+            ->execute();
+
+        return $page->id;
     }
 
     public function delete(int $id): void
     {
-        $this->dao->builder()->where('id', '=', $id)->delete();
+        Dao_Pages::delete()
+            ->where('id', '=', $id)
+            ->clearcache('page:' . $id)
+            ->execute();
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     private function hydrate(array $row): Domain_Page
     {
         return new Domain_Page([
             'id' => (int)$row['id'],
             'title' => (string)$row['title'],
-            'content' => (string)$row['content'],
-            'cover' => (string)($row['cover'] ?? ''),
-            'type' => (int)$row['type'],
-            'status' => (int)$row['status'],
-            'author_id' => isset($row['author_id']) ? (int)$row['author_id'] : null,
-            'parent_id' => isset($row['parent_id']) ? (int)$row['parent_id'] : null,
-            'owner_id' => isset($row['owner_id']) ? (int)$row['owner_id'] : null,
-            'created_at' => $row['created_at'] ?? null,
-            'updated_at' => $row['updated_at'] ?? null,
-            'is_pinned' => (bool)($row['is_pinned'] ?? false),
+            'content' => (string)($row['content'] ?? ''),
+            'cover' => $row['cover'] ?? null,
+            'type' => (int)($row['type'] ?? Domain_Page::TYPE_PAGE),
+            'status' => (int)($row['status'] ?? Domain_Page::STATUS_SHOWING),
+            'author_id' => isset($row['author']) ? (int)$row['author'] : null,
+            'parent_id' => isset($row['id_parent']) ? (int)$row['id_parent'] : null,
+            'date' => $row['date'] ?? null,
+            'dt_pin' => $row['dt_pin'] ?? null,
+            'rich_view' => (bool)($row['rich_view'] ?? false),
         ]);
+    }
+
+    /**
+     * @return Domain_Page[]
+     */
+    private function hydrateMany($rows): array
+    {
+        $pages = [];
+
+        foreach ($rows ?: [] as $row) {
+            $pages[] = $this->hydrate((array)$row);
+        }
+
+        return $pages;
     }
 }

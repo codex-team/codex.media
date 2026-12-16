@@ -26,9 +26,9 @@ class Service_FileService
         return $this->fileRepository->findByHashHex($hashHex);
     }
 
-    public function saveFile(Domain_File $file): void
+    public function saveFile(Domain_File $file): int
     {
-        $this->fileRepository->save($file);
+        return $this->fileRepository->save($file);
     }
 
     public function deleteFile(int $id): void
