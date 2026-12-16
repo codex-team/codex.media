@@ -189,11 +189,16 @@ class Model_File extends Model
     /**
      * Returns file extension by mime-type
      *
-     * @return string extension
+     * Uses exts_by_mime() directly: File::ext_by_mime() crashes with a
+     * TypeError on unknown mime types (current(false) inside Kohana core)
+     *
+     * @return string extension or empty string for unknown mime
      */
     public function getExtension()
     {
-        return File::ext_by_mime($this->mime);
+        $extensions = File::exts_by_mime($this->mime);
+
+        return $extensions ? $extensions[0] : '';
     }
 
     /**

@@ -92,14 +92,18 @@ class Controller_Transport extends Controller_Base_preDispatch
             return false;
         }
 
-        if (!Upload::size($this->files, UPLOAD_MAX_SIZE . "M")) {
-            $this->transportResponse['message'] = 'File size exceeded limit: '.UPLOAD_MAX_SIZE.' MB';
+        /**
+         * Check presence first: Upload::size() throws a TypeError on null
+         * when the request arrives without a file ($_FILES['files'] is empty)
+         */
+        if (!$this->files) {
+            $this->transportResponse['message'] = 'File was not transferred';
 
             return false;
         }
 
-        if (!$this->files) {
-            $this->transportResponse['message'] = 'File was not transferred';
+        if (!Upload::size($this->files, UPLOAD_MAX_SIZE . "M")) {
+            $this->transportResponse['message'] = 'File size exceeded limit: '.UPLOAD_MAX_SIZE.' MB';
 
             return false;
         }
