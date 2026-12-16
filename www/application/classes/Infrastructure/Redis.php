@@ -18,10 +18,23 @@ class Infrastructure_Redis
     public static function instance(): Redis
     {
         if (self::$instance === null) {
+            // Same source as Controller_Base_preDispatch::_redis(): the
+            // application config (host "redis" inside docker compose).
+            $config = Kohana::$config->load('redis');
+
             $redis = new Redis();
-            $host = Arr::get($_SERVER, 'REDIS_HOST', '127.0.0.1');
-            $port = (int)Arr::get($_SERVER, 'REDIS_PORT', 6379);
-            $redis->connect($host, $port);
+            $redis->connect(
+                Arr::get($config, 'host', '127.0.0.1'),
+                (int)Arr::get($config, 'port', 6379)
+            );
+
+            $password = Arr::get($config, 'password', '');
+            if ($password !== '') {
+                $redis->auth($password);
+            }
+
+            $redis->select((int)Arr::get($config, 'database', 0));
+
             self::$instance = $redis;
         }
         return self::$instance;
