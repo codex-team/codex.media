@@ -59,20 +59,23 @@ class Model_Services_Vk extends Model_preDispatch
             return false;
         }
 
-        /** If config doesn't contain params for vk */
-        if (!property_exists($config, 'vk')) {
-            throw new Kohana_Exception("No configuration for VK was found in $configFilename config file!");
+        /**
+         * Config may be returned as array or object depending on cache driver.
+         * Normalize it to array to avoid property_exists() failures.
+         */
+        $config = (array) $config;
 
+        /** If config doesn't contain params for vk — VK integration is disabled */
+        if (!isset($config['vk']) || !is_array($config['vk'])) {
             return false;
         }
 
         /** Trying to get params */
-        $this->groupId = Arr::get($config->vk, 'group_id', '');
-        $this->adminKey = Arr::get($config->vk, 'admin_key', '');
+        $this->groupId = Arr::get($config['vk'], 'group_id', '');
+        $this->adminKey = Arr::get($config['vk'], 'admin_key', '');
 
+        /** VK is not configured — integration is a safe no-op */
         if (!$this->groupId || !$this->adminKey) {
-            throw new Kohana_Exception("Invalid configuration of $configFilename config file ");
-
             return false;
         }
 
